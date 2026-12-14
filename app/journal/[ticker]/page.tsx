@@ -1,0 +1,62 @@
+'use client';
+
+import { use, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import type { Explanation, Verdict } from '@/lib/db';
+import { VerdictBadge, fmtPct, pctClass, RANGE_HE } from '@/app/components/ui';
+
+export default function TickerTimelinePage({ params }: { params: Promise<{ ticker: string }> }) {
+  const { ticker } = use(params);
+  const router = useRouter();
+  const [rows, setRows] = useState<Explanation[] | null>(null);
+  const symbol = decodeURIComponent(ticker).toUpperCase();
+
+  useEffect(() => {
+    fetch(`/api/explanations?ticker=${encodeURIComponent(ticker)}`, { cache: 'no-store' })
+      .then(r => r.json())
+      .then(setRows)
+      .catch(() => setRows([]));
+  }, [ticker]);
+
+  return (
+    <main>
+      <div className="archive-head">
+        <span className="eyebrow">ARCHIVE // {symbol}</span>
+        <h1 className="page-title">
+          כל התיקים של <span className="num" style={{ color: 'var(--accent)' }}>{symbol}</span>
+        </h1>
+      </div>
+      {rows === null ? (
+        <p className="empty">טוען...</p>
+      ) : rows.length === 0 ? (
+        <p className="empty">אין עדיין תיקים לטיקר הזה</p>
+      ) : (
+        <div className="timeline">
+          {rows.map((r) => (
+            <div
+              key={r.id}
+              className={`journal-row${r.status === 'ready' && r.verdict ? ` rail-${r.verdict}` : ''}`}
+              onClick={() => router.push(`/e/${r.id}`)}
+            >
+              <span className="case-no">#{String(r.id).padStart(3, '0')}</span>
+              <span className="num" style={{ minWidth: 64 }}>
+                <span className={pctClass(r.price_move_pct)}>{r.price_move_pct !== null ? fmtPct(r.price_move_pct) : '—'}</span>
+              </span>
+              <span style={{ color: 'var(--muted)', fontSize: 14 }}>{RANGE_HE[r.range]}</span>
+              {r.status === 'ready' && r.verdict ? (
+                <VerdictBadge verdict={r.verdict as Verdict} />
+              ) : (
+                <span className={`status-pill${r.status === 'error' ? ' err' : ''}`}>
+                  {r.status === 'error' ? 'נכשל' : 'בחקירה'}
+                </span>
+              )}
+              <span className="when">
+                {new Date(r.asked_at.replace(' ', 'T') + 'Z').toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </main>
+  );
+}
